@@ -16,9 +16,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -45,31 +48,127 @@ def correr(args: list[str]) -> None:
 # ---------------------------------------------------------------- letras
 def pedir(url: str):
     req = urllib.request.Request(url, headers={"User-Agent": "karaoke-familiar/1.0"})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            return json.load(r)
-    except Exception:
-        return None
+    for _ in range(2):
+        try:
+            with urllib.request.urlopen(req, timeout=25) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+        except Exception:
+            pass
+    return None
 
 
-def buscar_letra(artista: str, titulo: str, duracion: float) -> str | None:
-    """Devuelve la letra en formato LRC, o None si no hay versión sincronizada."""
+MARCA = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
+
+
+def tiempos_lrc(lrc: str) -> list[float]:
+    """Segundo en que empieza cada línea que tiene texto."""
+    t = []
+    for linea in lrc.splitlines():
+        m = MARCA.match(linea.strip())
+        if m and MARCA.sub("", linea).strip():
+            t.append(int(m.group(1)) * 60 + float(m.group(2)))
+    return t
+
+
+def mover_lrc(lrc: str, seg: float) -> str:
+    def f(m):
+        t = max(0.0, int(m.group(1)) * 60 + float(m.group(2)) + seg)
+        return f"[{int(t // 60):02d}:{t % 60:05.2f}]"
+    return MARCA.sub(f, lrc)
+
+
+def actividad_voz(voz: Path):
+    """La pista de voz reducida a 20 valores por segundo: 1 si alguien canta, 0 si no."""
+    import numpy as np
+
+    r = subprocess.run([ffmpeg(), "-v", "error", "-i", str(voz), "-ac", "1", "-ar", "8000", "-f", "s16le", "-"], capture_output=True)
+    x = np.frombuffer(r.stdout, dtype=np.int16).astype(np.float32) / 32768
+    n = len(x) // 400
+    e = np.sqrt((x[: n * 400].reshape(n, 400) ** 2).mean(1))
+    return (e > 0.12 * (np.percentile(e, 95) + 1e-9)).astype(np.float32)
+
+
+def cuadrar(act, tiempos: list[float]) -> tuple[float, float]:
+    """Compara la letra con la voz real. Devuelve (desfase, puntaje).
+
+    Una línea bien puesta empieza donde la voz arranca: poca voz justo antes y voz justo
+    después. Se prueban desfases de -3 a +25 s (las versiones de video suelen traer una
+    introducción) y se queda el que mejor hace coincidir los arranques. El puntaje va de
+    -1 a 1; una letra que no corresponde a la grabación queda cerca de 0.
+    """
+    import numpy as np
+
+    if len(tiempos) < 6:
+        return 0.0, -1.0
+    c = np.concatenate([[0.0], np.cumsum(act)])
+    n = len(act)
+    t = np.asarray(tiempos)[None, :]
+    desfases = np.arange(-3.0, 25.001, 0.05)
+    d = desfases[:, None]
+
+    def media(a, b):
+        ia = np.clip(((t + d + a) * 20).astype(int), 0, n)
+        ib = np.clip(((t + d + b) * 20).astype(int), 0, n)
+        return (c[ib] - c[ia]) / np.maximum(ib - ia, 1)
+
+    contraste = media(0.0, 0.8) - media(-0.6, -0.1)
+    dentro = ((t + d) >= 0.6) & ((t + d) <= n / 20 - 1.0)
+    puntajes = np.where(dentro.mean(1) >= 0.9, (contraste * dentro).sum(1) / np.maximum(dentro.sum(1), 1), -1.0)
+    # ante dos desfases casi igual de buenos, gana el más pequeño
+    i = int(np.argmax(puntajes - 0.004 * np.abs(desfases)))
+    return float(round(desfases[i], 2)), float(puntajes[i])
+
+
+def buscar_letra(artista: str, titulo: str, duracion: float, voz: Path | None = None) -> dict | None:
+    """Busca en LRCLIB la letra sincronizada que mejor cuadra con ESTA grabación.
+
+    Una misma canción tiene varias versiones (álbum, en vivo, remasterizada) con tiempos
+    distintos; se prueban todas contra la pista de voz y se elige la de mejor puntaje.
+    """
     q = urllib.parse.urlencode
-    exacta = pedir("https://lrclib.net/api/get?" + q(
-        {"artist_name": artista, "track_name": titulo, "duration": round(duracion)}))
-    if exacta and exacta.get("syncedLyrics"):
-        return exacta["syncedLyrics"]
-    params = {"track_name": titulo}
-    if artista:
-        params["artist_name"] = artista
-    candidatas = [c for c in (pedir("https://lrclib.net/api/search?" + q(params)) or []) if c.get("syncedLyrics")]
+    vistas, candidatas = set(), []
+
+    def agregar(c):
+        if c and c.get("syncedLyrics") and c.get("id") not in vistas:
+            vistas.add(c.get("id"))
+            candidatas.append(c)
+
+    agregar(pedir("https://lrclib.net/api/get?" + q({"artist_name": artista, "track_name": titulo, "duration": round(duracion)})))
+    consultas = [{"track_name": titulo, "artist_name": artista}] if artista else []
+    consultas += [{"q": f"{artista} {titulo}".strip()}, {"track_name": titulo}]
+    for params in consultas:
+        for c in pedir("https://lrclib.net/api/search?" + q(params)) or []:
+            agregar(c)
+        if len(candidatas) >= 12:
+            break
+    if artista:  # que una búsqueda solo por título no traiga la canción de otro artista
+        clave = sin_tildes(artista).split()[0]
+        propias = [c for c in candidatas if clave in sin_tildes(c.get("artistName") or "")]
+        candidatas = propias or candidatas
+    candidatas.sort(key=lambda c: abs((c.get("duration") or 0) - duracion))
+    candidatas = candidatas[:10]
     if not candidatas:
         return None
-    # La grabación que más se parezca en duración es la que mejor va a cuadrar con el audio.
-    mejor = min(candidatas, key=lambda c: abs((c.get("duration") or 0) - duracion))
-    if abs((mejor.get("duration") or 0) - duracion) > 12:
-        return None
-    return mejor["syncedLyrics"]
+    if voz is None:
+        return {"lrc": candidatas[0]["syncedLyrics"], "desfase": 0.0, "puntaje": None, "candidatas": len(candidatas)}
+    act = actividad_voz(voz)
+    mejor = None
+    for c in candidatas:
+        desfase, puntaje = cuadrar(act, tiempos_lrc(c["syncedLyrics"]))
+        if mejor is None or puntaje > mejor["puntaje"]:
+            mejor = {"lrc": c["syncedLyrics"], "desfase": desfase, "puntaje": round(puntaje, 3),
+                     "dif_duracion": round((c.get("duration") or 0) - duracion, 1)}
+    mejor["candidatas"] = len(candidatas)
+    if abs(mejor["desfase"]) >= 0.15:
+        mejor["lrc"] = mover_lrc(mejor["lrc"], mejor["desfase"])
+    return mejor
+
+
+def sin_tildes(s: str) -> str:
+    return "".join(ch for ch in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(ch) != "Mn")
 
 
 # ---------------------------------------------------------------- separación
@@ -130,9 +229,23 @@ def duracion_mp3(ruta: Path) -> float:
     return 0.0
 
 
+UMBRAL = 0.18  # por debajo de este puntaje la letra no se da por sincronizada
+
+
+def escribir_catalogo() -> int:
+    """canciones/catalogo.json: lo lee la página cuando se abre con KARAOKE.bat."""
+    lista = []
+    for carpeta in sorted(SALIDA.glob("*/*")):
+        if (carpeta / "instrumental.mp3").exists() and (carpeta / "voz.mp3").exists():
+            lista.append({"genero": carpeta.parent.name, "nombre": carpeta.name, "letra": (carpeta / "letra.lrc").exists()})
+    (SALIDA / "catalogo.json").write_text(json.dumps(lista, ensure_ascii=False, indent=1), encoding="utf-8")
+    return len(lista)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Prepara las canciones del karaoke")
     ap.add_argument("--solo-letras", action="store_true", help="no separa nada; solo busca las letras que faltan")
+    ap.add_argument("--rehacer-letras", action="store_true", help="vuelve a buscar y cuadrar todas las letras")
     op = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -142,8 +255,10 @@ def main() -> int:
         print(f"No hay canciones en {ENTRADA}\nPon ahí los archivos así:  entrada\\Salsa\\Artista - Título.mp3")
         return 1
 
+    ruta_informe = SALIDA / "informe.json"
+    informe = json.loads(ruta_informe.read_text(encoding="utf-8")) if ruta_informe.exists() else {}
     separador = None
-    sin_letra, fallidas, nuevas = [], [], 0
+    fallidas, nuevas = [], 0
     for n, origen in enumerate(archivos, 1):
         genero = origen.parent.name if origen.parent != ENTRADA else "Varios"
         nombre = origen.stem.strip()
@@ -151,7 +266,8 @@ def main() -> int:
         if not titulo:
             artista, titulo = "", nombre
         destino = SALIDA / genero / nombre
-        print(f"[{n}/{len(archivos)}] {genero} / {nombre}")
+        clave = f"{genero}/{nombre}"
+        print(f"[{n}/{len(archivos)}] {clave}", flush=True)
         try:
             listo = (destino / "instrumental.mp3").exists() and (destino / "voz.mp3").exists()
             if not listo:
@@ -163,27 +279,41 @@ def main() -> int:
             else:
                 dur = duracion_mp3(destino / "instrumental.mp3")
             lrc = destino / "letra.lrc"
-            if not lrc.exists():
-                letra = buscar_letra(artista.strip(), titulo.strip(), dur)
-                if letra:
-                    lrc.write_text(letra, encoding="utf-8")
+            if op.rehacer_letras or not lrc.exists():
+                r = buscar_letra(artista.strip(), titulo.strip(), dur, destino / "voz.mp3")
+                dato = {"duracion": round(dur, 1), "letra": "no hay"}
+                if r:
+                    dato.update(desfase=r["desfase"], puntaje=r["puntaje"], candidatas=r["candidatas"], dif_duracion=r.get("dif_duracion"))
+                    if r["puntaje"] is None or r["puntaje"] >= UMBRAL:
+                        lrc.write_text(r["lrc"], encoding="utf-8")
+                        dato["letra"] = "cuadra"
+                    else:
+                        # no cuadra con esta grabación: se guarda aparte para no mostrar una letra descuadrada
+                        (destino / "letra.dudosa.lrc").write_text(r["lrc"], encoding="utf-8")
+                        lrc.unlink(missing_ok=True)
+                        dato["letra"] = "dudosa"
+                    print(f"   letra {dato['letra']}: puntaje {r['puntaje']}, desfase {r['desfase']:+.2f} s", flush=True)
                 else:
-                    sin_letra.append(f"{genero} / {nombre}")
-                    print("   sin letra sincronizada")
+                    print("   sin letra sincronizada", flush=True)
+                informe[clave] = dato
+                SALIDA.mkdir(exist_ok=True)
+                ruta_informe.write_text(json.dumps(informe, ensure_ascii=False, indent=1), encoding="utf-8")
         except Exception as e:  # una canción dañada no debe tumbar las demás
-            fallidas.append(f"{genero} / {nombre}: {e}")
-            print(f"   ERROR: {e}")
+            fallidas.append(f"{clave}: {e}")
+            print(f"   ERROR: {e}", flush=True)
 
-    print(f"\nListo: {nuevas} canciones nuevas separadas. Carpeta: {SALIDA}")
-    if sin_letra:
-        print(f"\nSin letra sincronizada ({len(sin_letra)}). Revisa que el nombre sea «Artista - Título» exacto,")
-        print("o guarda tú un archivo letra.lrc en la carpeta de la canción:")
-        for s in sin_letra:
-            print("  -", s)
+    total = escribir_catalogo()
+    print(f"\nListo: {nuevas} canciones nuevas separadas, {total} en el repertorio. Carpeta: {SALIDA}")
+    for estado, titulo_estado in (("dudosa", "Con letra que NO cuadra con la grabación (quedan sin letra)"), ("no hay", "Sin letra sincronizada")):
+        lista = [k for k, v in informe.items() if v.get("letra") == estado]
+        if lista:
+            print(f"\n{titulo_estado} ({len(lista)}):")
+            for k in lista:
+                print("  -", k)
     if fallidas:
         print(f"\nNo se pudieron preparar ({len(fallidas)}):")
-        for s in fallidas:
-            print("  -", s)
+        for f in fallidas:
+            print("  -", f)
     return 0
 
 

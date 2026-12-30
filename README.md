@@ -37,7 +37,18 @@ Se puede volver a correr cada vez que se agregan canciones: lo ya preparado se s
 Al final avisa cuáles quedaron sin letra. Para esas, revisa que el nombre esté bien
 escrito, o guarda a mano un archivo `letra.lrc` en la carpeta de la canción.
 
-## 2. Cargar el repertorio en la página
+La herramienta también comprueba cada letra contra la voz de la grabación: corrige el
+desfase y, si la letra no corresponde a esa versión (por ejemplo, un audio en vivo),
+la deja sin letra en vez de mostrarla descuadrada. El detalle queda en
+`canciones\informe.json`. Usa siempre la versión de estudio original.
+
+## 2. Abrir el karaoke
+
+**En el computador donde están las canciones:** doble clic en `KARAOKE.bat`. Lee el
+repertorio directo de la carpeta `canciones`, sin internet y sin cargar nada a mano.
+No cierres la ventana negra mientras cantan.
+
+**En otro computador, o desde la página publicada:**
 
 1. Abre la página en Chrome o Edge (la dirección de GitHub Pages, o `index.html`).
 2. **Cargar canciones** → elige la carpeta `canciones`.

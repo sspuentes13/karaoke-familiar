@@ -51,8 +51,27 @@ function clasificar(ruta) {
 }
 
 let catalogo = new Map(); // id -> { id, genero, artista, titulo, partes:Set }
+
+// Modo local: si la página se abre con KARAOKE.bat, las canciones se leen directo de la
+// carpeta "canciones" (catalogo.json lo escribe preparar.py). No hay que cargar nada a mano.
+let locales = null;
+async function leerLocales() {
+  if (locales) return locales;
+  locales = [];
+  if (!location.protocol.startsWith('http')) return locales;
+  try {
+    const r = await fetch('canciones/catalogo.json', { cache: 'no-store' });
+    if (r.ok) locales = await r.json();
+  } catch { /* publicada en internet no hay carpeta de canciones: se usa lo guardado en el navegador */ }
+  return locales;
+}
+const rutaLocal = (c, archivo) => 'canciones/' + [c.genero, c.nombre, archivo].map(encodeURIComponent).join('/');
+
 function armarCatalogo(claves) {
   catalogo = new Map();
+  for (const l of locales || []) {
+    claves = claves.concat(['instrumental', 'voz'].concat(l.letra ? ['letra'] : []).map((rol) => `${l.genero}/${l.nombre}/${rol}`));
+  }
   for (const clave of claves) {
     const p = String(clave).split('/');
     if (p.length < 3) continue;
@@ -71,18 +90,22 @@ function armarCatalogo(claves) {
   }
   // Una canción sin audio (solo .lrc) no sirve.
   for (const [id, c] of catalogo) if (!c.partes.has('instrumental') && !c.partes.has('completa')) catalogo.delete(id);
+  for (const l of locales || []) { const c = catalogo.get(`${l.genero}/${l.nombre}`); if (c) { c.local = true; c.nombre = l.nombre; c.partes = new Set(['instrumental', 'voz'].concat(l.letra ? ['letra'] : [])); } }
   const [g, n] = DEMO.split('/');
   catalogo.set(DEMO, { id: DEMO, genero: g, artista: n.split(' - ')[0], titulo: n.split(' - ')[1], partes: new Set(['instrumental', 'voz', 'letra']), demo: true });
 }
 
 async function refrescar() {
+  await leerLocales();
   armarCatalogo(await bdClaves());
   pintarGeneros();
   pintarLista();
   pintarCola();
   if (navigator.storage && navigator.storage.estimate) {
     const e = await navigator.storage.estimate();
-    $('#espacio').textContent = `${catalogo.size - 1} canciones guardadas · ${(e.usage / 1048576).toFixed(0)} MB usados`;
+    $('#espacio').textContent = locales.length
+      ? `${catalogo.size - 1} canciones · leídas de la carpeta «canciones» de este computador`
+      : `${catalogo.size - 1} canciones guardadas · ${(e.usage / 1048576).toFixed(0)} MB usados`;
   }
 }
 
@@ -417,14 +440,17 @@ async function abrir(id, quien) {
     if (c.demo) {
       const d = await crearDemo(); bufI = d.instrumental; bufV = d.voz; letra = LETRA_DEMO;
     } else {
-      const descifrar = async (rol) => {
-        const blob = await bdLeer(`${id}/${rol}`);
-        return motor.ctx.decodeAudioData(await blob.arrayBuffer());
+      const traer = async (rol) => {
+        if (!c.local) return bdLeer(`${id}/${rol}`);
+        const r = await fetch(rutaLocal(c, rol === 'letra' ? 'letra.lrc' : rol + '.mp3'));
+        if (!r.ok) throw new Error('Falta el archivo de ' + rol);
+        return r.blob();
       };
+      const descifrar = async (rol) => motor.ctx.decodeAudioData(await (await traer(rol)).arrayBuffer());
       [bufI, bufV, letra] = await Promise.all([
         descifrar(c.partes.has('instrumental') ? 'instrumental' : 'completa'),
         c.partes.has('instrumental') && c.partes.has('voz') ? descifrar('voz') : null,
-        c.partes.has('letra') ? bdLeer(`${id}/letra`).then((b) => b.text()) : '',
+        c.partes.has('letra') ? traer('letra').then((b) => b.text()) : '',
       ]);
     }
     if (mio !== turno) return; // mientras cargaba se eligió otra canción
