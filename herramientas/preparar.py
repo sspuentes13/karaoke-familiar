@@ -252,9 +252,13 @@ def duracion_mp3(ruta: Path) -> float:
 def escribir_catalogo() -> int:
     """canciones/catalogo.json: lo lee la página cuando se abre con KARAOKE.bat."""
     lista = []
+    ruta = SALIDA / "informe.json"
+    informe = json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {}
     for carpeta in sorted(SALIDA.glob("*/*")):
         if (carpeta / "instrumental.mp3").exists() and (carpeta / "voz.mp3").exists():
             letra = True if (carpeta / "letra.lrc").exists() else "dudosa" if (carpeta / "letra.dudosa.lrc").exists() else False
+            if letra == "dudosa" and informe.get(f"{carpeta.parent.name}/{carpeta.name}", {}).get("letra") in ("parcial", "automatica"):
+                letra = informe[f"{carpeta.parent.name}/{carpeta.name}"]["letra"]
             lista.append({"genero": carpeta.parent.name, "nombre": carpeta.name, "letra": letra})
     (SALIDA / "catalogo.json").write_text(json.dumps(lista, ensure_ascii=False, indent=1), encoding="utf-8")
     return len(lista)

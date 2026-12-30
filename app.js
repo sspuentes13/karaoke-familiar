@@ -90,7 +90,7 @@ function armarCatalogo(claves) {
   }
   // Una canción sin audio (solo .lrc) no sirve.
   for (const [id, c] of catalogo) if (!c.partes.has('instrumental') && !c.partes.has('completa')) catalogo.delete(id);
-  for (const l of locales || []) { const c = catalogo.get(`${l.genero}/${l.nombre}`); if (c) { c.local = true; c.nombre = l.nombre; c.dudosa = l.letra === 'dudosa'; c.partes = new Set(['instrumental', 'voz'].concat(l.letra ? ['letra'] : [])); } }
+  for (const l of locales || []) { const c = catalogo.get(`${l.genero}/${l.nombre}`); if (c) { c.local = true; c.nombre = l.nombre; c.dudosa = l.letra === true ? '' : l.letra; c.partes = new Set(['instrumental', 'voz'].concat(l.letra ? ['letra'] : [])); } }
   const [g, n] = DEMO.split('/');
   catalogo.set(DEMO, { id: DEMO, genero: g, artista: n.split(' - ')[0], titulo: n.split(' - ')[1], partes: new Set(['instrumental', 'voz', 'letra']), demo: true });
 }
@@ -164,7 +164,7 @@ function pintarLista() {
     const a = document.createElement('div'); a.className = 'artista'; a.textContent = c.artista || '—';
     const etiqueta = (txt) => { const e = document.createElement('span'); e.className = 'etiqueta'; e.textContent = txt; a.append(e); };
     etiqueta(c.genero);
-    if (c.dudosa) etiqueta('letra sin verificar');
+    if (c.dudosa) etiqueta({ parcial: 'letra verificada a medias', automatica: 'letra automática, puede tener errores' }[c.dudosa] || 'letra sin verificar');
     if (!c.partes.has('letra')) etiqueta('sin letra');
     if (!c.partes.has('voz')) etiqueta('sin voz separada');
     datos.append(t, a);
@@ -228,6 +228,14 @@ function contexto() {
   }
   return motor.ctx;
 }
+// Cada canción estrena motor de audio: el anterior se cierra y suelta su memoria.
+// Sin esto, tras decenas de canciones seguidas el navegador ya no logra abrir la siguiente.
+function renovarContexto() {
+  const viejo = motor.ctx;
+  motor.ctx = null;
+  if (viejo) viejo.close().catch(() => {});
+  contexto().resume();
+}
 function aplicarVolumen() {
   if (!motor.ctx) return;
   motor.gMusica.gain.value = $('#volMusica').value / 100;
@@ -255,6 +263,7 @@ function sonar(desde) {
   const esta = motor.srcI;
   esta.onended = () => { if (motor.srcI === esta) terminar(); };
   ctx.resume();
+  mantenerDespierto();
   $('#btnPlay').textContent = 'Pausa';
   despertar();
 }
@@ -422,7 +431,7 @@ async function abrir(id, quien) {
   const mio = ++turno;
   pausar(); soltarFuentes();
   motor.bufI = motor.bufV = null; motor.pos = 0; motor.dur = 0; motor.sonando = false;
-  contexto().resume(); // dentro del clic, para que el navegador deje sonar
+  renovarContexto(); // dentro del clic, para que el navegador deje sonar
   if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); // en el videobeam, sin barras del navegador
   $('#escenario').hidden = false;
   $('#final').hidden = true;
@@ -447,7 +456,18 @@ async function abrir(id, quien) {
         if (!r.ok) throw new Error('Falta el archivo de ' + rol);
         return r.blob();
       };
-      const descifrar = async (rol) => motor.ctx.decodeAudioData(await (await traer(rol)).arrayBuffer());
+      const descifrar = async (rol) => {
+        const blob = await traer(rol);
+        try {
+          return await motor.ctx.decodeAudioData(await blob.arrayBuffer());
+        } catch (e) {
+          // segundo intento con un motor recién creado y una pausa para que se libere memoria
+          await new Promise((ok) => setTimeout(ok, 600));
+          if (mio !== turno) throw e;
+          renovarContexto();
+          return motor.ctx.decodeAudioData(await blob.arrayBuffer());
+        }
+      };
       [bufI, bufV, letra] = await Promise.all([
         descifrar(c.partes.has('instrumental') ? 'instrumental' : 'completa'),
         c.partes.has('instrumental') && c.partes.has('voz') ? descifrar('voz') : null,
@@ -477,8 +497,10 @@ function salir() {
   pausar(); soltarFuentes();
   motor.bufI = motor.bufV = null; motor.pos = 0;
   actual = null;
+  if (motor.ctx) { motor.ctx.close().catch(() => {}); motor.ctx = null; }
   $('#escenario').hidden = true;
   document.body.classList.remove('quieto');
+  if (vigilia) vigilia.release();
 }
 
 function pintarVoz() {
@@ -520,6 +542,13 @@ function pantallaCompleta() {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen().catch(() => {});
 }
+
+// Que el computador no apague ni oscurezca la pantalla a mitad de canción.
+let vigilia = null;
+async function mantenerDespierto() {
+  try { if (navigator.wakeLock && !vigilia) { vigilia = await navigator.wakeLock.request('screen'); vigilia.onrelease = () => { vigilia = null; }; } } catch { /* el navegador no lo permite: no es grave */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#escenario').hidden) mantenerDespierto(); });
 
 // Los controles se esconden a los pocos segundos de cantar; cualquier movimiento los trae de vuelta.
 let reposo = 0;

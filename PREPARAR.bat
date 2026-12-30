@@ -11,7 +11,11 @@ if not exist ".venv\Scripts\python.exe" (
   ".venv\Scripts\python" -m pip install -q -r herramientas\requisitos.txt || goto :error
 )
 
+".venv\Scripts\python" -c "import whisper" 2>nul || ".venv\Scripts\python" -m pip install -q openai-whisper
 ".venv\Scripts\python" herramientas\preparar.py %*
+echo.
+echo Verificando la sincronia de las letras oyendo la voz...
+".venv\Scripts\python" herramientas\verificar.py
 echo.
 pause
 exit /b

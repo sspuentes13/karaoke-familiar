@@ -37,10 +37,17 @@ Se puede volver a correr cada vez que se agregan canciones: lo ya preparado se s
 Al final avisa cuáles quedaron sin letra. Para esas, revisa que el nombre esté bien
 escrito, o guarda a mano un archivo `letra.lrc` en la carpeta de la canción.
 
-La herramienta también comprueba cada letra contra la voz de la grabación: corrige el
-desfase y, si la letra no corresponde a esa versión (por ejemplo, un audio en vivo),
-la deja sin letra en vez de mostrarla descuadrada. El detalle queda en
-`canciones\informe.json`. Usa siempre la versión de estudio original.
+Después, `PREPARAR.bat` verifica la sincronía oyendo la voz: un reconocedor de voz
+anota en qué segundo se canta cada palabra y la letra se casa con eso, línea por línea.
+Así la letra cuadra aunque el audio traiga introducción o sea otra versión. En la lista
+cada canción queda de una de tres formas:
+
+- sin etiqueta: letra verificada;
+- **letra verificada a medias**: se confirmó menos de la mitad de las líneas;
+- **letra automática**: no se encontró la letra y se usa lo que oyó el reconocedor,
+  que va en su segundo exacto pero puede traer palabras equivocadas.
+
+El detalle queda en `canciones\informe.json`.
 
 ## 2. Abrir el karaoke
 
