@@ -1,8 +1,8 @@
 /* Karaoke Familiar — la página funciona sin internet.
    "Red primero": si hay señal trae la versión más nueva; si no, usa la copia guardada.
    Las canciones no pasan por aquí: están en IndexedDB. */
-const CACHE = 'karaoke-v1';
-const ARCHIVOS = ['./', 'index.html', 'estilos.css?v=1', 'app.js?v=1', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'];
+const CACHE = 'karaoke-v2';
+const ARCHIVOS = ['./', 'index.html', 'estilos.css?v=2', 'app.js?v=2', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));

@@ -10,9 +10,9 @@
   --sobre-acento: #000;
   --cantado: #ffe100;
   --por-cantar: #fff;
-  --siguiente: #d6d6d6;
-  --anterior: #8f8f8f;
+  --siguiente: #fff;
   --escala: 1;
+  --margen: 3; /* % del ancho que se deja libre en los bordes, por si el videobeam recorta */
 }
 body[data-tema="claro"] {
   --fondo: #fff;
@@ -24,18 +24,19 @@ body[data-tema="claro"] {
   --sobre-acento: #fff;
   --cantado: #d00000;
   --por-cantar: #000;
-  --siguiente: #333;
-  --anterior: #777;
+  --siguiente: #000;
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { height: 100%; }
+/* Todo crece con la pantalla: en el videobeam se lee desde lejos. */
+html { height: 100%; font-size: clamp(16px, 1.3vw, 30px); }
+body { height: 100%; }
 body {
   margin: 0;
   background: var(--fondo);
   color: var(--texto);
-  font: 600 18px/1.35 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  font: 600 1.125rem/1.35 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
 }
 
 button, input { font: inherit; color: inherit; }
@@ -101,40 +102,48 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; pa
 .cola .principal { width: 100%; }
 
 /* ---------- Escenario ---------- */
-#escenario {
+#escenario, #prueba {
   position: fixed; inset: 0; z-index: 10;
   background: var(--fondo);
   display: flex; flex-direction: column;
+  padding: calc(var(--margen) * 1vw);
 }
 .cabecera {
+  position: absolute; z-index: 3; top: calc(var(--margen) * 1vw); left: calc(var(--margen) * 1vw); right: calc(var(--margen) * 1vw);
   display: flex; justify-content: space-between; gap: 20px;
-  padding: 1.2vh 2.5vw; font-size: clamp(1rem, 2vw, 2rem); font-weight: 800; color: var(--suave);
+  font-size: clamp(1rem, 2vw, 2rem); font-weight: 800; color: var(--suave);
+  transition: opacity .4s;
 }
 #escCantante { color: var(--cantado); }
 
-.letra {
-  flex: 1; min-height: 0; overflow: hidden;
-  display: flex; flex-direction: column; justify-content: center; gap: 3vh;
-  padding: 0 3vw; text-align: center;
+/* La letra ocupa toda la pantalla. --u es el tamaño de la línea que se canta:
+   depende del ancho Y del alto (sirve igual en 4:3 que en 16:9), del tamaño elegido
+   y de --ajuste, que app.js baja lo justo para que nunca se corte una línea larga. */
+.letra { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; text-align: center; }
+.bloque {
+  --ajuste: 1;
+  --u: calc(min(7.6vw, 13.5vh) * var(--escala) * var(--ajuste));
+  width: 100%; display: grid; gap: calc(var(--u) * .5);
 }
-.ln { margin: 0; font-weight: 800; line-height: 1.12; text-wrap: balance; overflow-wrap: anywhere; }
-.ln.anterior  { font-size: calc(clamp(1.1rem, 2.8vw, 4rem) * var(--escala)); color: var(--anterior); min-height: 1.12em; }
-.ln.actual    { font-size: calc(clamp(2.2rem, 6.6vw, 9rem) * var(--escala)); font-weight: 900; color: var(--por-cantar); min-height: 1.12em; }
-.ln.siguiente { font-size: calc(clamp(1.5rem, 4vw, 5.5rem) * var(--escala)); color: var(--siguiente); min-height: 1.12em; }
-.ln.actual .c { color: var(--cantado); }
+.ln { margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.ln.actual    { font-size: var(--u); font-weight: 900; line-height: 1.22; color: var(--por-cantar); min-height: 1.22em; }
+.ln.siguiente { font-size: calc(var(--u) * .56); font-weight: 800; line-height: 1.15; color: var(--siguiente); min-height: 1.15em; }
+/* Lo ya cantado cambia de color Y queda subrayado: con luz en la sala el color se lava, la raya no. */
+.ln.actual .c { color: var(--cantado); text-decoration: underline; text-decoration-thickness: .09em; text-underline-offset: .13em; }
 .ln.actual.espera { color: var(--cantado); letter-spacing: .25em; }
 
 .final {
   position: absolute; inset: 0; z-index: 2; background: var(--fondo);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 4vw;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 6vw;
 }
-.final .bravo { margin: 0; font-size: clamp(3rem, 11vw, 14rem); font-weight: 900; color: var(--cantado); }
-.final p { margin: 0; font-size: clamp(1.4rem, 3.6vw, 4.5rem); font-weight: 800; }
-.final button { font-size: clamp(1.2rem, 2.4vw, 2.6rem); }
+.final .bravo { margin: 0; font-size: min(12vw, 22vh); font-weight: 900; color: var(--cantado); }
+.final p { margin: 0; font-size: min(4vw, 7vh); font-weight: 800; }
+.final button { font-size: min(2.6vw, 4.6vh); }
 
 .controles {
-  position: relative; z-index: 3;
-  padding: 10px 2vw 14px; border-top: 2px solid var(--borde); background: var(--fondo);
+  position: absolute; z-index: 3; left: 0; right: 0; bottom: 0;
+  padding: 10px calc(var(--margen) * 1vw) calc(var(--margen) * .6vw + 10px);
+  border-top: 2px solid var(--borde); background: var(--fondo);
   transition: opacity .4s;
 }
 .fila { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: center; }
@@ -142,12 +151,20 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; pa
 #progreso { flex: 1; min-width: 200px; }
 .mando { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--borde); border-radius: 10px; padding: 4px 10px; }
 .mando button { padding: .25em .7em; }
-.mando input[type="range"] { width: 130px; }
-#desValor { min-width: 4.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.mando input[type="range"] { width: 8em; }
+.mando output { min-width: 4.2em; text-align: center; font-variant-numeric: tabular-nums; }
 #tiempo, #duracion { font-variant-numeric: tabular-nums; min-width: 3em; }
 #btnVoz[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); font-weight: 800; }
 
 /* Mientras se canta, los controles se esconden si nadie mueve el ratón. */
 body.quieto #escenario { cursor: none; }
-body.quieto .controles { opacity: 0; pointer-events: none; }
-body.quieto .cabecera { opacity: .0; }
+body.quieto .controles, body.quieto .cabecera { opacity: 0; pointer-events: none; }
+
+/* ---------- Prueba de pantalla ---------- */
+#prueba { z-index: 20; }
+.marco { position: absolute; inset: calc(var(--margen) * 1vw); border: max(4px, .5vw) solid var(--cantado); pointer-events: none; }
+.pruebaCentro { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 2vw 3vw; }
+.pruebaCentro .bloque { --ajuste: .7; }
+.grises { display: grid; grid-template-columns: repeat(8, 1fr); width: min(70vw, 100%); border: 2px solid var(--borde); }
+.grises span { height: 9vh; display: grid; place-items: center; font-weight: 900; font-size: min(2.4vw, 4vh); }
+.ayuda { margin: 0; max-width: 60em; font-size: min(1.7vw, 3vh); color: var(--texto); }

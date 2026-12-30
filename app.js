@@ -314,34 +314,64 @@ function leerLrc(txt) {
 }
 
 let actual = null; // { id, lineas, desfase }
-const vista = { i: -2, palabras: [], cantadas: -1, espera: '' };
+const vista = { i: -2, palabras: [], cantadas: -1, espera: '', ajuste: 1 };
 
 function ponerLinea(el, texto) { if (el.textContent !== texto) el.textContent = texto; }
+
+// Deja en pantalla la línea i (la que se canta) y la que le sigue.
+function montar(i) {
+  const L = actual.lineas, elA = $('#lnActual');
+  let sig = ''; for (let k = i + 1; k < L.length; k++) if (L[k].texto) { sig = L[k].texto; break; }
+  ponerLinea($('#lnSiguiente'), sig);
+  const texto = i >= 0 ? L[i].texto : '';
+  elA.classList.toggle('espera', !texto);
+  vista.palabras = [];
+  if (texto) {
+    let pos = 0;
+    const total = texto.length;
+    elA.replaceChildren(...texto.split(/\s+/).flatMap((p, k) => {
+      const s = document.createElement('span'); s.textContent = p;
+      vista.palabras.push({ s, desde: pos / total });
+      pos += p.length + 1;
+      return k ? [' ', s] : [s];
+    }));
+  } else elA.textContent = '';
+}
+
+// Achica la letra lo justo para que lo montado quepa en el alto de la pantalla.
+function encajar(desde) {
+  const bloque = $('#bloque'), alto = $('.letra').clientHeight;
+  let a = desde;
+  for (let n = 0; n < 16; n++) {
+    bloque.style.setProperty('--ajuste', a.toFixed(3));
+    if (bloque.offsetHeight <= alto || a <= 0.3) break;
+    a *= 0.93;
+  }
+  return a;
+}
+
+// Se mide toda la canción una vez para que el tamaño no salte de una línea a otra:
+// todas usan el tamaño de la línea más larga (sin bajar de 72 %; una línea rarísima se achica sola).
+function medirCancion() {
+  if (!actual || !actual.lineas.length || $('#escenario').hidden) return;
+  const bloque = $('#bloque');
+  bloque.style.visibility = 'hidden';
+  let menor = 1;
+  actual.lineas.forEach((l, i) => { if (l.texto) { montar(i); menor = Math.min(menor, encajar(1)); } });
+  bloque.style.visibility = '';
+  vista.ajuste = Math.max(menor, 0.72);
+  vista.i = -2;
+}
+
 function pintarLetra(t) {
   const L = actual.lineas;
   if (!L.length) return;
   let i = -1;
   while (i + 1 < L.length && L[i + 1].t <= t) i++;
-  const elA = $('#lnActual');
   if (i !== vista.i) {
     vista.i = i; vista.cantadas = -1; vista.espera = '';
-    let ant = ''; for (let k = i - 1; k >= 0; k--) if (L[k].texto) { ant = L[k].texto; break; }
-    let sig = ''; for (let k = i + 1; k < L.length; k++) if (L[k].texto) { sig = L[k].texto; break; }
-    ponerLinea($('#lnAnterior'), ant);
-    ponerLinea($('#lnSiguiente'), sig);
-    const texto = i >= 0 ? L[i].texto : '';
-    elA.classList.toggle('espera', !texto);
-    vista.palabras = [];
-    if (texto) {
-      let pos = 0;
-      const total = texto.length;
-      elA.replaceChildren(...texto.split(/\s+/).flatMap((p, k) => {
-        const s = document.createElement('span'); s.textContent = p;
-        vista.palabras.push({ s, desde: pos / total });
-        pos += p.length + 1;
-        return k ? [' ', s] : [s];
-      }));
-    } else elA.textContent = '';
+    montar(i);
+    encajar(vista.ajuste);
   }
   if (vista.palabras.length) {
     // El .lrc trae la hora de cada línea, no de cada palabra: se reparte la línea de forma pareja.
@@ -354,7 +384,7 @@ function pintarLetra(t) {
     // Pausa instrumental: cuenta regresiva de 3 puntos antes de que entre la voz.
     const falta = i + 1 < L.length ? L[i + 1].t - t : Infinity;
     const txt = falta === Infinity ? '' : falta > 3 ? '♪' : '●'.repeat(Math.max(1, Math.ceil(falta)));
-    if (txt !== vista.espera) { vista.espera = txt; elA.textContent = txt; }
+    if (txt !== vista.espera) { vista.espera = txt; $('#lnActual').textContent = txt; }
   }
 }
 
@@ -369,11 +399,13 @@ async function abrir(id, quien) {
   pausar(); soltarFuentes();
   motor.bufI = motor.bufV = null; motor.pos = 0; motor.dur = 0; motor.sonando = false;
   contexto().resume(); // dentro del clic, para que el navegador deje sonar
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); // en el videobeam, sin barras del navegador
   $('#escenario').hidden = false;
   $('#final').hidden = true;
   $('#escTitulo').textContent = c.artista ? `${c.titulo} · ${c.artista}` : c.titulo;
   $('#escCantante').textContent = quien || '';
-  ponerLinea($('#lnAnterior'), ''); ponerLinea($('#lnSiguiente'), '');
+  ponerLinea($('#lnSiguiente'), '');
+  $('#bloque').style.setProperty('--ajuste', 0.6);
   $('#lnActual').classList.remove('espera');
   $('#lnActual').textContent = 'Cargando…';
   actual = { id, lineas: [], desfase: guardado('kf-des:' + id, 0) };
@@ -402,6 +434,7 @@ async function abrir(id, quien) {
     $('#btnVoz').disabled = $('#volVoz').disabled = !bufV;
     pintarVoz();
     $('#lnActual').textContent = actual.lineas.length ? '' : 'Esta canción no tiene letra sincronizada';
+    medirCancion();
     aplicarVolumen();
     sonar(0);
     despertar();
@@ -419,7 +452,6 @@ function salir() {
   actual = null;
   $('#escenario').hidden = true;
   document.body.classList.remove('quieto');
-  if (document.fullscreenElement) document.exitFullscreen();
 }
 
 function pintarVoz() {
@@ -445,6 +477,15 @@ function ponerEscala(e) {
   escala = Math.max(0.5, Math.min(1.6, Math.round(e * 10) / 10));
   guardar('kf-escala', escala);
   document.documentElement.style.setProperty('--escala', escala);
+  medirCancion();
+}
+let margen = guardado('kf-margen', 3);
+function ponerMargen(m) {
+  margen = Math.max(0, Math.min(12, Math.round(m)));
+  guardar('kf-margen', margen);
+  document.documentElement.style.setProperty('--margen', margen);
+  $('#prMarValor').textContent = margen + ' %';
+  medirCancion();
 }
 function ponerTema(t) { document.body.dataset.tema = t; guardar('kf-tema', t); }
 const alternarTema = () => ponerTema(document.body.dataset.tema === 'claro' ? 'oscuro' : 'claro');
@@ -495,7 +536,23 @@ $('#desMenos').onclick = () => moverDesfase(-0.25);
 $('#desMas').onclick = () => moverDesfase(0.25);
 $('#tamMenos').onclick = () => ponerEscala(escala - 0.1);
 $('#tamMas').onclick = () => ponerEscala(escala + 0.1);
-$('#btnPantalla').onclick = pantallaCompleta;
+$('#btnPantalla').onclick = $('#prPantalla').onclick = pantallaCompleta;
+
+// Prueba de pantalla: marco en los bordes, letra de muestra y escalera de grises.
+$('#grises').replaceChildren(...[0, 14, 28, 43, 57, 71, 86, 100].map((v, k) => {
+  const c = document.createElement('span');
+  c.style.background = `rgb(${v}% ${v}% ${v}%)`; c.style.color = v > 50 ? '#000' : '#fff'; c.textContent = k + 1;
+  return c;
+}));
+$('#btnProbar').onclick = () => { $('#prueba').hidden = false; };
+$('#prCerrar').onclick = () => { $('#prueba').hidden = true; };
+$('#prTema').onclick = alternarTema;
+$('#prTamMenos').onclick = () => ponerEscala(escala - 0.1);
+$('#prTamMas').onclick = () => ponerEscala(escala + 0.1);
+$('#prMarMenos').onclick = () => ponerMargen(margen - 1);
+$('#prMarMas').onclick = () => ponerMargen(margen + 1);
+let trasGirar = 0;
+window.addEventListener('resize', () => { clearTimeout(trasGirar); trasGirar = setTimeout(medirCancion, 150); });
 $('#progreso').oninput = () => { arrastrando = true; };
 $('#progreso').onchange = () => { arrastrando = false; irA(($('#progreso').value / 1000) * motor.dur); };
 
@@ -512,7 +569,7 @@ document.addEventListener('keydown', (e) => {
     ArrowUp: () => subirVoz(10), ArrowDown: () => subirVoz(-10),
     v: alternarVoz, n: siguienteDeCola, r: () => $('#btnReiniciar').onclick(), f: pantallaCompleta, t: alternarTema,
     ',': () => moverDesfase(-0.25), '.': () => moverDesfase(0.25), '+': () => ponerEscala(escala + 0.1), '-': () => ponerEscala(escala - 0.1),
-    Escape: salir,
+    Escape: () => { if (!document.fullscreenElement) salir(); },
   };
   const accion = teclas[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (!accion) return;
@@ -524,6 +581,7 @@ document.addEventListener('keydown', (e) => {
 /* ---------------- Arranque ---------------- */
 ponerTema(guardado('kf-tema', 'oscuro'));
 ponerEscala(escala);
+ponerMargen(margen);
 $('#volVoz').value = guardado('kf-volvoz', 60);
 $('#volMusica').value = guardado('kf-volmusica', 100);
 refrescar();

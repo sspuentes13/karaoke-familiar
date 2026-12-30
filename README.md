@@ -69,8 +69,20 @@ y cárgala allá.
 | R | Reiniciar la canción |
 | Esc | Volver al repertorio |
 
-**Videobeam con poca luz:** prueba los dos temas con la tecla T. Con la sala oscura
-suele verse mejor el fondo negro; si entra luz, el fondo blanco con letra negra.
+## Cuadrar el videobeam
+
+Antes de empezar pulsa **Probar pantalla**. Muestra un marco en los bordes, la letra
+de muestra y ocho cuadros de gris:
+
+- Si el marco se corta en algún borde, sube el **Margen**.
+- Si los cuadros oscuros se confunden entre sí, hay mucha luz: cambia el **Tema** y
+  quédate con el que se lea mejor desde el fondo de la sala.
+- Ajusta el **Tamaño** de la letra. Nunca se sale de la pantalla: una línea larga se
+  achica sola.
+
+Con un proyector de poca luz: pared o sábana blanca bien tensada, imagen de no más de
+2 m de ancho, salida del computador en la resolución del proyector (1280×720 en los
+más comunes) y las luces de la sala detrás del público.
 
 **Si la letra va adelantada o atrasada**, corrígela con `,` y `.`; el ajuste queda
 guardado para esa canción.

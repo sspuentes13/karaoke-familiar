@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono-192.png">
 <link rel="apple-touch-icon" href="icono-192.png">
-<link rel="stylesheet" href="estilos.css?v=1">
+<link rel="stylesheet" href="estilos.css?v=2">
 </head>
 <body data-tema="oscuro">
 
@@ -17,6 +17,7 @@
   <div class="acciones">
     <button id="btnCargar" class="principal">Cargar canciones</button>
     <input type="file" id="entradaCarpeta" webkitdirectory multiple hidden>
+    <button id="btnProbar" title="Cuadrar el videobeam antes de empezar">Probar pantalla</button>
     <button id="btnTema" title="Cambiar entre fondo negro y fondo blanco">Tema</button>
   </div>
 </header>
@@ -49,9 +50,10 @@
   </div>
 
   <div class="letra">
-    <p id="lnAnterior" class="ln anterior"></p>
-    <p id="lnActual" class="ln actual"></p>
-    <p id="lnSiguiente" class="ln siguiente"></p>
+    <div id="bloque" class="bloque">
+      <p id="lnActual" class="ln actual"></p>
+      <p id="lnSiguiente" class="ln siguiente"></p>
+    </div>
   </div>
 
   <div id="final" class="final" hidden>
@@ -96,6 +98,27 @@
   </div>
 </section>
 
-<script src="app.js?v=1"></script>
+<section id="prueba" hidden>
+  <div class="marco"></div>
+  <div class="pruebaCentro">
+    <div class="bloque">
+      <p class="ln actual"><span class="c">Así se</span> <span class="c">verá</span> la letra</p>
+      <p class="ln siguiente">y esta es la línea que sigue</p>
+    </div>
+    <div id="grises" class="grises"></div>
+    <p class="ayuda">Debes ver el marco completo en los cuatro bordes y distinguir los 8 cuadros entre sí.
+      Si el marco se corta, sube el margen. Si los cuadros oscuros se confunden, hay mucha luz en la sala:
+      cambia el tema y quédate con el que se lea mejor desde el fondo.</p>
+    <div class="fila">
+      <button id="prTema">Tema</button>
+      <span class="mando">Tamaño <button id="prTamMenos">A−</button><button id="prTamMas">A+</button></span>
+      <span class="mando">Margen <button id="prMarMenos">−</button><output id="prMarValor"></output><button id="prMarMas">+</button></span>
+      <button id="prPantalla">Pantalla completa</button>
+      <button id="prCerrar" class="principal">Listo</button>
+    </div>
+  </div>
+</section>
+
+<script src="app.js?v=2"></script>
 </body>
 </html>
