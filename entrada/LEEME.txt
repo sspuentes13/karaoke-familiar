@@ -1,0 +1,10 @@
+Pon aquí tus archivos de audio, una carpeta por género:
+
+  entrada\Salsa\Artista - Título.mp3
+  entrada\Vallenato\Artista - Título.m4a
+  entrada\Baladas\Artista - Título.mp3
+
+El nombre "Artista - Título" (con espacio, guion, espacio) es lo que se usa
+para buscar la letra, así que escríbelo bien.
+
+Luego haz doble clic en PREPARAR.bat.

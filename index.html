@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karaoke Familiar</title>
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
+<link rel="stylesheet" href="estilos.css?v=1">
+</head>
+<body data-tema="oscuro">
+
+<header class="tope">
+  <h1>Karaoke Familiar</h1>
+  <div class="acciones">
+    <button id="btnCargar" class="principal">Cargar canciones</button>
+    <input type="file" id="entradaCarpeta" webkitdirectory multiple hidden>
+    <button id="btnTema" title="Cambiar entre fondo negro y fondo blanco">Tema</button>
+  </div>
+</header>
+
+<main>
+  <section class="repertorio">
+    <input id="buscar" type="search" placeholder="Buscar canción o artista" autocomplete="off">
+    <div id="generos" class="chips"></div>
+    <p id="estado" class="estado"></p>
+    <ul id="lista" class="lista"></ul>
+    <p class="pie">
+      <span id="espacio"></span>
+      <button id="btnVaciar" class="enlace">Vaciar repertorio guardado</button>
+    </p>
+  </section>
+
+  <aside class="cola">
+    <h2>Cola</h2>
+    <input id="cantante" placeholder="¿Quién canta? (opcional)" autocomplete="off">
+    <p id="colaVacia" class="estado">Pulsa «+ Cola» en una canción para apuntarla.</p>
+    <ol id="colaLista"></ol>
+    <button id="btnEmpezarCola" class="principal" hidden>Empezar la cola</button>
+  </aside>
+</main>
+
+<section id="escenario" hidden>
+  <div class="cabecera">
+    <span id="escTitulo"></span>
+    <span id="escCantante"></span>
+  </div>
+
+  <div class="letra">
+    <p id="lnAnterior" class="ln anterior"></p>
+    <p id="lnActual" class="ln actual"></p>
+    <p id="lnSiguiente" class="ln siguiente"></p>
+  </div>
+
+  <div id="final" class="final" hidden>
+    <p class="bravo">¡Bravo!</p>
+    <p id="finalSigue"></p>
+    <button id="btnFinal" class="principal"></button>
+  </div>
+
+  <div class="controles">
+    <div class="fila">
+      <span id="tiempo">0:00</span>
+      <input type="range" id="progreso" min="0" max="1000" value="0" aria-label="Posición">
+      <span id="duracion">0:00</span>
+    </div>
+    <div class="fila">
+      <button id="btnSalir" title="Esc">← Repertorio</button>
+      <button id="btnReiniciar" title="R">Reiniciar</button>
+      <button id="btnPlay" class="principal" title="Espacio">Pausa</button>
+      <button id="btnSiguiente" title="N">Siguiente</button>
+      <span class="mando">
+        <button id="btnVoz" title="V">Voz: sí</button>
+        <input type="range" id="volVoz" min="0" max="100" value="60" aria-label="Volumen de la voz">
+      </span>
+      <span class="mando">
+        <label for="volMusica">Música</label>
+        <input type="range" id="volMusica" min="0" max="100" value="100">
+      </span>
+      <span class="mando" title="Si la letra va adelantada o atrasada respecto a la música">
+        Letra
+        <button id="desMenos" title="Más tarde ( , )">−</button>
+        <output id="desValor">0.0 s</output>
+        <button id="desMas" title="Más pronto ( . )">+</button>
+      </span>
+      <span class="mando">
+        Tamaño
+        <button id="tamMenos">A−</button>
+        <button id="tamMas">A+</button>
+      </span>
+      <button id="btnTema2" title="T">Tema</button>
+      <button id="btnPantalla" title="F">Pantalla completa</button>
+    </div>
+  </div>
+</section>
+
+<script src="app.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+# Karaoke Familiar
+
+Página de karaoke para la casa: se elige la canción por género, suena la música y la
+letra sale en grande, pintándose a medida que avanza. La voz original va en una pista
+aparte, así que se puede bajar, subir o apagar.
+
+Funciona con y sin internet. La página se instala como aplicación y las canciones se
+guardan en el navegador del computador que se conecta al videobeam.
+
+**La música no está en este repositorio** (es de sus autores). Cada quien carga sus
+propios archivos de audio desde su computador.
+
+## 1. Preparar las canciones (una vez, con internet)
+
+1. Copia tus archivos de audio a `entrada`, una carpeta por género, con el nombre
+   `Artista - Título`:
+
+   ```
+   entrada\Salsa\Artista - Título.mp3
+   entrada\Vallenato\Artista - Título.m4a
+   ```
+
+2. Doble clic en `PREPARAR.bat`. La primera vez instala el separador de voz
+   (unos 3 GB). Después, por cada canción:
+   - separa la voz del acompañamiento (Demucs),
+   - busca la letra sincronizada en [LRCLIB](https://lrclib.net).
+
+3. El resultado queda en `canciones`:
+
+   ```
+   canciones\Salsa\Artista - Título\instrumental.mp3
+                                    voz.mp3
+                                    letra.lrc
+   ```
+
+Se puede volver a correr cada vez que se agregan canciones: lo ya preparado se salta.
+Al final avisa cuáles quedaron sin letra. Para esas, revisa que el nombre esté bien
+escrito, o guarda a mano un archivo `letra.lrc` en la carpeta de la canción.
+
+## 2. Cargar el repertorio en la página
+
+1. Abre la página en Chrome o Edge (la dirección de GitHub Pages, o `index.html`).
+2. **Cargar canciones** → elige la carpeta `canciones`.
+3. Quedan guardadas en ese navegador. Desde ahí ya no hace falta internet.
+
+Para tenerla como aplicación: en Chrome, menú ⋮ → *Transmitir, guardar y compartir* →
+*Instalar página como aplicación*. Hay que abrirla una vez con internet.
+
+Si el computador de la cena es otro, lleva la carpeta `canciones` en una memoria USB
+y cárgala allá.
+
+## 3. La noche del karaoke
+
+- Filtra por género o busca por nombre. **Cantar** empieza ya; **+ Cola** la apunta
+  para después (con el nombre de quien canta, si quieres).
+- Hay una canción de prueba para cuadrar el sonido y el videobeam antes de empezar.
+
+| Tecla | Hace |
+|---|---|
+| Espacio | Pausa / seguir |
+| ← → | Retroceder / adelantar 5 segundos |
+| V | Voz original: sí / no |
+| ↑ ↓ | Subir / bajar la voz original |
+| , . | La letra sale más tarde / más pronto |
+| + − | Letra más grande / más pequeña |
+| T | Fondo negro / fondo blanco |
+| F | Pantalla completa |
+| N | Siguiente de la cola |
+| R | Reiniciar la canción |
+| Esc | Volver al repertorio |
+
+**Videobeam con poca luz:** prueba los dos temas con la tecla T. Con la sala oscura
+suele verse mejor el fondo negro; si entra luz, el fondo blanco con letra negra.
+
+**Si la letra va adelantada o atrasada**, corrígela con `,` y `.`; el ajuste queda
+guardado para esa canción.

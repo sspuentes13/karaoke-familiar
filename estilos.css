@@ -1,0 +1,153 @@
+/* Karaoke Familiar — pensado para videobeam de pocos lúmenes:
+   fondo liso, letra muy gruesa y solo colores de máximo contraste. */
+:root {
+  --fondo: #000;
+  --panel: #161616;
+  --borde: #4a4a4a;
+  --texto: #fff;
+  --suave: #c9c9c9;
+  --acento: #ffe100;
+  --sobre-acento: #000;
+  --cantado: #ffe100;
+  --por-cantar: #fff;
+  --siguiente: #d6d6d6;
+  --anterior: #8f8f8f;
+  --escala: 1;
+}
+body[data-tema="claro"] {
+  --fondo: #fff;
+  --panel: #f1f1f1;
+  --borde: #8a8a8a;
+  --texto: #000;
+  --suave: #333;
+  --acento: #000;
+  --sobre-acento: #fff;
+  --cantado: #d00000;
+  --por-cantar: #000;
+  --siguiente: #333;
+  --anterior: #777;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--fondo);
+  color: var(--texto);
+  font: 600 18px/1.35 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+}
+
+button, input { font: inherit; color: inherit; }
+button {
+  background: var(--panel);
+  border: 2px solid var(--borde);
+  border-radius: 10px;
+  padding: .5em .9em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover { border-color: var(--texto); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+button.principal { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); font-weight: 800; }
+button.enlace { border: 0; background: none; padding: 0; text-decoration: underline; color: var(--suave); }
+button:disabled { opacity: .45; cursor: default; }
+
+input[type="search"], input:not([type]) {
+  width: 100%;
+  background: var(--panel);
+  border: 2px solid var(--borde);
+  border-radius: 10px;
+  padding: .6em .8em;
+}
+input[type="range"] { accent-color: var(--acento); }
+
+/* ---------- Repertorio ---------- */
+.tope {
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+  padding: 14px 20px; border-bottom: 2px solid var(--borde);
+}
+.tope h1 { margin: 0; font-size: 1.7rem; font-weight: 800; }
+.acciones { display: flex; gap: 10px; }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; padding: 20px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.chips button { border-radius: 999px; font-size: 1.05rem; }
+.chips button[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); font-weight: 800; }
+
+.estado { color: var(--suave); margin: 10px 0; }
+.estado ol { padding-left: 1.3em; }
+.estado code { background: var(--panel); padding: .1em .35em; border-radius: 5px; }
+
+.lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lista li {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  background: var(--panel); border: 2px solid var(--borde); border-radius: 12px; padding: 10px 14px;
+}
+.lista .datos { flex: 1 1 240px; min-width: 0; }
+.lista .titulo { font-size: 1.25rem; font-weight: 800; overflow-wrap: anywhere; }
+.lista .artista { color: var(--suave); }
+.etiqueta { font-size: .8rem; border: 1px solid var(--borde); border-radius: 999px; padding: .05em .6em; margin-left: .4em; color: var(--suave); white-space: nowrap; }
+.pie { margin-top: 24px; color: var(--suave); font-size: .9rem; display: flex; flex-wrap: wrap; gap: 16px; }
+
+.cola { background: var(--panel); border: 2px solid var(--borde); border-radius: 12px; padding: 16px; align-self: start; position: sticky; top: 12px; }
+.cola h2 { margin: 0 0 10px; font-size: 1.3rem; }
+.cola input { background: var(--fondo); }
+.cola ol { padding-left: 1.4em; margin: 12px 0; display: grid; gap: 8px; }
+.cola li .quien { color: var(--acento); font-weight: 800; }
+.cola li button { padding: 0 .5em; margin-left: .4em; }
+.cola .principal { width: 100%; }
+
+/* ---------- Escenario ---------- */
+#escenario {
+  position: fixed; inset: 0; z-index: 10;
+  background: var(--fondo);
+  display: flex; flex-direction: column;
+}
+.cabecera {
+  display: flex; justify-content: space-between; gap: 20px;
+  padding: 1.2vh 2.5vw; font-size: clamp(1rem, 2vw, 2rem); font-weight: 800; color: var(--suave);
+}
+#escCantante { color: var(--cantado); }
+
+.letra {
+  flex: 1; min-height: 0; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: center; gap: 3vh;
+  padding: 0 3vw; text-align: center;
+}
+.ln { margin: 0; font-weight: 800; line-height: 1.12; text-wrap: balance; overflow-wrap: anywhere; }
+.ln.anterior  { font-size: calc(clamp(1.1rem, 2.8vw, 4rem) * var(--escala)); color: var(--anterior); min-height: 1.12em; }
+.ln.actual    { font-size: calc(clamp(2.2rem, 6.6vw, 9rem) * var(--escala)); font-weight: 900; color: var(--por-cantar); min-height: 1.12em; }
+.ln.siguiente { font-size: calc(clamp(1.5rem, 4vw, 5.5rem) * var(--escala)); color: var(--siguiente); min-height: 1.12em; }
+.ln.actual .c { color: var(--cantado); }
+.ln.actual.espera { color: var(--cantado); letter-spacing: .25em; }
+
+.final {
+  position: absolute; inset: 0; z-index: 2; background: var(--fondo);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 4vw;
+}
+.final .bravo { margin: 0; font-size: clamp(3rem, 11vw, 14rem); font-weight: 900; color: var(--cantado); }
+.final p { margin: 0; font-size: clamp(1.4rem, 3.6vw, 4.5rem); font-weight: 800; }
+.final button { font-size: clamp(1.2rem, 2.4vw, 2.6rem); }
+
+.controles {
+  position: relative; z-index: 3;
+  padding: 10px 2vw 14px; border-top: 2px solid var(--borde); background: var(--fondo);
+  transition: opacity .4s;
+}
+.fila { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: center; }
+.fila + .fila { margin-top: 10px; }
+#progreso { flex: 1; min-width: 200px; }
+.mando { display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--borde); border-radius: 10px; padding: 4px 10px; }
+.mando button { padding: .25em .7em; }
+.mando input[type="range"] { width: 130px; }
+#desValor { min-width: 4.2em; text-align: center; font-variant-numeric: tabular-nums; }
+#tiempo, #duracion { font-variant-numeric: tabular-nums; min-width: 3em; }
+#btnVoz[aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); border-color: var(--acento); font-weight: 800; }
+
+/* Mientras se canta, los controles se esconden si nadie mueve el ratón. */
+body.quieto #escenario { cursor: none; }
+body.quieto .controles { opacity: 0; pointer-events: none; }
+body.quieto .cabecera { opacity: .0; }

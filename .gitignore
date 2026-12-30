@@ -1,0 +1,7 @@
+# La música y las letras son de sus autores: nunca se suben al repositorio.
+entrada/*
+!entrada/LEEME.txt
+canciones/
+.venv/
+__pycache__/
+*.pyc
