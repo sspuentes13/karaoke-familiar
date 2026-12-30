@@ -3,12 +3,12 @@
 :root {
   --fondo: #000;
   --panel: #161616;
-  --borde: #4a4a4a;
+  --borde: #a0a0a0;
   --texto: #fff;
-  --suave: #c9c9c9;
-  --acento: #ffe100;
+  --suave: #ececec;
+  --acento: #ffff00;
   --sobre-acento: #000;
-  --cantado: #ffe100;
+  --cantado: #ffff00;
   --por-cantar: #fff;
   --siguiente: #fff;
   --escala: 1;
@@ -17,12 +17,12 @@
 body[data-tema="claro"] {
   --fondo: #fff;
   --panel: #f1f1f1;
-  --borde: #8a8a8a;
+  --borde: #444;
   --texto: #000;
-  --suave: #333;
+  --suave: #111;
   --acento: #000;
   --sobre-acento: #fff;
-  --cantado: #d00000;
+  --cantado: #000;
   --por-cantar: #000;
   --siguiente: #000;
 }
@@ -111,10 +111,11 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; pa
 .cabecera {
   position: absolute; z-index: 3; top: calc(var(--margen) * 1vw); left: calc(var(--margen) * 1vw); right: calc(var(--margen) * 1vw);
   display: flex; justify-content: space-between; gap: 20px;
-  font-size: clamp(1rem, 2vw, 2rem); font-weight: 800; color: var(--suave);
+  font-size: clamp(1rem, 2vw, 2rem); font-weight: 800; color: var(--texto);
   transition: opacity .4s;
 }
-#escCantante { color: var(--cantado); }
+#escCantante { background: var(--cantado); color: var(--fondo); padding: 0 .4em; border-radius: .15em; }
+#escCantante:empty { display: none; }
 
 /* La letra ocupa toda la pantalla. --u es el tamaño de la línea que se canta:
    depende del ancho Y del alto (sirve igual en 4:3 que en 16:9), del tamaño elegido
@@ -125,18 +126,22 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; pa
   --u: calc(min(7.6vw, 13.5vh) * var(--escala) * var(--ajuste));
   width: 100%; display: grid; gap: calc(var(--u) * .5);
 }
-.ln { margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
-.ln.actual    { font-size: var(--u); font-weight: 900; line-height: 1.22; color: var(--por-cantar); min-height: 1.22em; }
-.ln.siguiente { font-size: calc(var(--u) * .56); font-weight: 800; line-height: 1.15; color: var(--siguiente); min-height: 1.15em; }
-/* Lo ya cantado cambia de color Y queda subrayado: con luz en la sala el color se lava, la raya no. */
-.ln.actual .c { color: var(--cantado); text-decoration: underline; text-decoration-thickness: .09em; text-underline-offset: .13em; }
+/* Contraste al máximo: solo negro puro, blanco puro y amarillo puro, sin grises ni sombras,
+   y un contorno del mismo color que engorda el trazo para que no se pierda en la pared. */
+.ln { margin: 0; text-wrap: balance; overflow-wrap: anywhere; -webkit-text-stroke: .018em currentColor; }
+.ln.actual    { font-size: var(--u); font-weight: 900; line-height: 1.28; color: var(--por-cantar); min-height: 1.28em; }
+.ln.siguiente { font-size: calc(var(--u) * .56); font-weight: 900; line-height: 1.15; color: var(--siguiente); min-height: 1.15em; }
+/* Lo ya cantado se invierte: bloque lleno con la letra del color del fondo. Es la diferencia
+   más fuerte posible (no depende de distinguir un color de otro) y aguanta luz en la sala. */
+.ln.actual span { padding: 0 .1em; margin: 0 -.1em; border-radius: .08em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ln.actual .c { background: var(--cantado); color: var(--fondo); }
 .ln.actual.espera { color: var(--cantado); letter-spacing: .25em; }
 
 .final {
   position: absolute; inset: 0; z-index: 2; background: var(--fondo);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 6vw;
 }
-.final .bravo { margin: 0; font-size: min(12vw, 22vh); font-weight: 900; color: var(--cantado); }
+.final .bravo { margin: 0; font-size: min(12vw, 22vh); font-weight: 900; color: var(--texto); }
 .final p { margin: 0; font-size: min(4vw, 7vh); font-weight: 800; }
 .final button { font-size: min(2.6vw, 4.6vh); }
 
