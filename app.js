@@ -90,7 +90,7 @@ function armarCatalogo(claves) {
   }
   // Una canción sin audio (solo .lrc) no sirve.
   for (const [id, c] of catalogo) if (!c.partes.has('instrumental') && !c.partes.has('completa')) catalogo.delete(id);
-  for (const l of locales || []) { const c = catalogo.get(`${l.genero}/${l.nombre}`); if (c) { c.local = true; c.nombre = l.nombre; c.partes = new Set(['instrumental', 'voz'].concat(l.letra ? ['letra'] : [])); } }
+  for (const l of locales || []) { const c = catalogo.get(`${l.genero}/${l.nombre}`); if (c) { c.local = true; c.nombre = l.nombre; c.dudosa = l.letra === 'dudosa'; c.partes = new Set(['instrumental', 'voz'].concat(l.letra ? ['letra'] : [])); } }
   const [g, n] = DEMO.split('/');
   catalogo.set(DEMO, { id: DEMO, genero: g, artista: n.split(' - ')[0], titulo: n.split(' - ')[1], partes: new Set(['instrumental', 'voz', 'letra']), demo: true });
 }
@@ -164,6 +164,7 @@ function pintarLista() {
     const a = document.createElement('div'); a.className = 'artista'; a.textContent = c.artista || '—';
     const etiqueta = (txt) => { const e = document.createElement('span'); e.className = 'etiqueta'; e.textContent = txt; a.append(e); };
     etiqueta(c.genero);
+    if (c.dudosa) etiqueta('letra sin verificar');
     if (!c.partes.has('letra')) etiqueta('sin letra');
     if (!c.partes.has('voz')) etiqueta('sin voz separada');
     datos.append(t, a);
@@ -442,7 +443,7 @@ async function abrir(id, quien) {
     } else {
       const traer = async (rol) => {
         if (!c.local) return bdLeer(`${id}/${rol}`);
-        const r = await fetch(rutaLocal(c, rol === 'letra' ? 'letra.lrc' : rol + '.mp3'));
+        const r = await fetch(rutaLocal(c, rol === 'letra' ? (c.dudosa ? 'letra.dudosa.lrc' : 'letra.lrc') : rol + '.mp3'));
         if (!r.ok) throw new Error('Falta el archivo de ' + rol);
         return r.blob();
       };

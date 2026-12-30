@@ -91,22 +91,26 @@ def actividad_voz(voz: Path):
     return (e > 0.12 * (np.percentile(e, 95) + 1e-9)).astype(np.float32)
 
 
-def cuadrar(act, tiempos: list[float]) -> tuple[float, float]:
-    """Compara la letra con la voz real. Devuelve (desfase, puntaje).
+def cuadrar(act, tiempos: list[float]) -> dict:
+    """Compara la letra con la voz real de la grabación.
 
     Una línea bien puesta empieza donde la voz arranca: poca voz justo antes y voz justo
-    después. Se prueban desfases de -3 a +25 s (las versiones de video suelen traer una
-    introducción) y se queda el que mejor hace coincidir los arranques. El puntaje va de
-    -1 a 1; una letra que no corresponde a la grabación queda cerca de 0.
+    después. Se prueban desfases de -10 a +30 s (las versiones de video suelen traer una
+    introducción) y se queda el que mejor hace coincidir los arranques. Devuelve:
+      puntaje  contraste medio en el mejor desfase (-1 a 1)
+      nitidez  cuánto sobresale ese desfase frente a todos los demás (en desviaciones)
+      segundo  lo mismo para el mejor desfase que esté a más de 1 s del elegido
+    Una letra de otra versión no produce un pico claro: nitidez baja o casi igual a segundo.
     """
     import numpy as np
 
-    if len(tiempos) < 6:
-        return 0.0, -1.0
+    nada = {"desfase": 0.0, "puntaje": -1.0, "nitidez": 0.0, "segundo": 0.0}
+    if len(tiempos) < 6 or len(act) < 400:
+        return nada
     c = np.concatenate([[0.0], np.cumsum(act)])
     n = len(act)
     t = np.asarray(tiempos)[None, :]
-    desfases = np.arange(-3.0, 25.001, 0.05)
+    desfases = np.arange(-10.0, 30.001, 0.05)
     d = desfases[:, None]
 
     def media(a, b):
@@ -116,10 +120,25 @@ def cuadrar(act, tiempos: list[float]) -> tuple[float, float]:
 
     contraste = media(0.0, 0.8) - media(-0.6, -0.1)
     dentro = ((t + d) >= 0.6) & ((t + d) <= n / 20 - 1.0)
-    puntajes = np.where(dentro.mean(1) >= 0.9, (contraste * dentro).sum(1) / np.maximum(dentro.sum(1), 1), -1.0)
+    valido = dentro.mean(1) >= 0.85
+    if valido.sum() < 40:
+        return nada
+    puntajes = (contraste * dentro).sum(1) / np.maximum(dentro.sum(1), 1)
     # ante dos desfases casi igual de buenos, gana el más pequeño
-    i = int(np.argmax(puntajes - 0.004 * np.abs(desfases)))
-    return float(round(desfases[i], 2)), float(puntajes[i])
+    i = int(np.argmax(np.where(valido, puntajes - 0.004 * np.abs(desfases), -9.0)))
+    media_p, desv_p = puntajes[valido].mean(), puntajes[valido].std() + 1e-9
+    lejos = valido & (np.abs(desfases - desfases[i]) > 1.0)
+    return {
+        "desfase": float(round(desfases[i], 2)),
+        "puntaje": float(round(puntajes[i], 3)),
+        "nitidez": float(round((puntajes[i] - media_p) / desv_p, 1)),
+        "segundo": float(round((puntajes[lejos].max() - media_p) / desv_p, 1)) if lejos.any() else 0.0,
+    }
+
+
+def cuadra(r: dict) -> bool:
+    """¿Se puede dar por sincronizada? Arranques muy marcados, o un pico único y claro."""
+    return r["puntaje"] >= 0.18 or (r["nitidez"] >= 3.0 and r["nitidez"] - r["segundo"] >= 0.5)
 
 
 def buscar_letra(artista: str, titulo: str, duracion: float, voz: Path | None = None) -> dict | None:
@@ -153,15 +172,16 @@ def buscar_letra(artista: str, titulo: str, duracion: float, voz: Path | None = 
     if not candidatas:
         return None
     if voz is None:
-        return {"lrc": candidatas[0]["syncedLyrics"], "desfase": 0.0, "puntaje": None, "candidatas": len(candidatas)}
+        return {"lrc": candidatas[0]["syncedLyrics"], "desfase": 0.0, "puntaje": None, "cuadra": True, "candidatas": len(candidatas)}
     act = actividad_voz(voz)
     mejor = None
     for c in candidatas:
-        desfase, puntaje = cuadrar(act, tiempos_lrc(c["syncedLyrics"]))
-        if mejor is None or puntaje > mejor["puntaje"]:
-            mejor = {"lrc": c["syncedLyrics"], "desfase": desfase, "puntaje": round(puntaje, 3),
-                     "dif_duracion": round((c.get("duration") or 0) - duracion, 1)}
+        r = cuadrar(act, tiempos_lrc(c["syncedLyrics"]))
+        # primero las que cuadran; entre ellas, la de arranques más marcados
+        if mejor is None or (cuadra(r), r["puntaje"]) > (cuadra(mejor), mejor["puntaje"]):
+            mejor = dict(r, lrc=c["syncedLyrics"], dif_duracion=round((c.get("duration") or 0) - duracion, 1))
     mejor["candidatas"] = len(candidatas)
+    mejor["cuadra"] = cuadra(mejor)
     if abs(mejor["desfase"]) >= 0.15:
         mejor["lrc"] = mover_lrc(mejor["lrc"], mejor["desfase"])
     return mejor
@@ -229,15 +249,13 @@ def duracion_mp3(ruta: Path) -> float:
     return 0.0
 
 
-UMBRAL = 0.18  # por debajo de este puntaje la letra no se da por sincronizada
-
-
 def escribir_catalogo() -> int:
     """canciones/catalogo.json: lo lee la página cuando se abre con KARAOKE.bat."""
     lista = []
     for carpeta in sorted(SALIDA.glob("*/*")):
         if (carpeta / "instrumental.mp3").exists() and (carpeta / "voz.mp3").exists():
-            lista.append({"genero": carpeta.parent.name, "nombre": carpeta.name, "letra": (carpeta / "letra.lrc").exists()})
+            letra = True if (carpeta / "letra.lrc").exists() else "dudosa" if (carpeta / "letra.dudosa.lrc").exists() else False
+            lista.append({"genero": carpeta.parent.name, "nombre": carpeta.name, "letra": letra})
     (SALIDA / "catalogo.json").write_text(json.dumps(lista, ensure_ascii=False, indent=1), encoding="utf-8")
     return len(lista)
 
@@ -279,20 +297,17 @@ def main() -> int:
             else:
                 dur = duracion_mp3(destino / "instrumental.mp3")
             lrc = destino / "letra.lrc"
-            if op.rehacer_letras or not lrc.exists():
+            if op.rehacer_letras or not (lrc.exists() or (destino / "letra.dudosa.lrc").exists()):
                 r = buscar_letra(artista.strip(), titulo.strip(), dur, destino / "voz.mp3")
                 dato = {"duracion": round(dur, 1), "letra": "no hay"}
                 if r:
-                    dato.update(desfase=r["desfase"], puntaje=r["puntaje"], candidatas=r["candidatas"], dif_duracion=r.get("dif_duracion"))
-                    if r["puntaje"] is None or r["puntaje"] >= UMBRAL:
-                        lrc.write_text(r["lrc"], encoding="utf-8")
-                        dato["letra"] = "cuadra"
-                    else:
-                        # no cuadra con esta grabación: se guarda aparte para no mostrar una letra descuadrada
-                        (destino / "letra.dudosa.lrc").write_text(r["lrc"], encoding="utf-8")
-                        lrc.unlink(missing_ok=True)
-                        dato["letra"] = "dudosa"
-                    print(f"   letra {dato['letra']}: puntaje {r['puntaje']}, desfase {r['desfase']:+.2f} s", flush=True)
+                    dato.update({k: r.get(k) for k in ("desfase", "puntaje", "nitidez", "segundo", "candidatas", "dif_duracion")})
+                    # la que no cuadra se guarda con otro nombre: la página la muestra avisando que no está verificada
+                    bueno, malo = (lrc, destino / "letra.dudosa.lrc") if r["cuadra"] else (destino / "letra.dudosa.lrc", lrc)
+                    bueno.write_text(r["lrc"], encoding="utf-8")
+                    malo.unlink(missing_ok=True)
+                    dato["letra"] = "cuadra" if r["cuadra"] else "dudosa"
+                    print(f"   letra {dato['letra']}: puntaje {r['puntaje']}, nitidez {r.get('nitidez')}, desfase {r['desfase']:+.2f} s", flush=True)
                 else:
                     print("   sin letra sincronizada", flush=True)
                 informe[clave] = dato
@@ -304,7 +319,7 @@ def main() -> int:
 
     total = escribir_catalogo()
     print(f"\nListo: {nuevas} canciones nuevas separadas, {total} en el repertorio. Carpeta: {SALIDA}")
-    for estado, titulo_estado in (("dudosa", "Con letra que NO cuadra con la grabación (quedan sin letra)"), ("no hay", "Sin letra sincronizada")):
+    for estado, titulo_estado in (("dudosa", "Con letra SIN VERIFICAR: no cuadra bien con esta grabación; consigue la versión de estudio"), ("no hay", "Sin letra sincronizada")):
         lista = [k for k, v in informe.items() if v.get("letra") == estado]
         if lista:
             print(f"\n{titulo_estado} ({len(lista)}):")
